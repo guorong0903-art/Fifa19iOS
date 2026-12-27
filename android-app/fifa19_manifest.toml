@@ -1,5 +1,4 @@
 # Android-only ReXGlue manifest. Keep the iOS manifest pinned to its original SDK.
-template_dir = "../templates"
 
 [project]
 name = "fifa19"
