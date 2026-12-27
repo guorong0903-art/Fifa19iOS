@@ -56,3 +56,15 @@ These are source-level integration files only. They have not yet been configured
 ## Legal/data boundary
 
 Do not commit FIFA executable code, game assets, disc images, or generated proprietary game code. The build expects compatible game data to be supplied and staged locally by the user. Keep only project source, build recipes, and test documentation in this repository.
+
+## Configuration audit (2026-12-28)
+
+A source-to-source audit was completed against the tagged ReXGlue SDK v0.16.0 implementation, not just its overview documentation:
+
+- Confirmed that `rexglue_project(fifa19 OUTPUT_DIR generated/default)` resolves the manifest name `fifa19_manifest.toml` from the current source directory. The Android CMake source directory is `android-app`, so it selects `android-app/fifa19_manifest.toml` as intended.
+- Confirmed that the v0.16.0 built-in `init/main_cpp` template uses `<rex/app/title_app.h>`, the generated `fifa19_init.h`, `GetRecompiledModule()`, and `REX_TITLE_APP`; the Android entry source follows that template.
+- Confirmed that the SDK's `rexglue_add_android_apk` accepts the target/package/label arguments currently used and packages the native app library, SDL3 shared library, NDK C++ runtime and SDK runtime files. It also requires a configured Android SDK in `ANDROID_HOME`, a JDK (including javac, jar and keytool), the target Android platform jar and build-tools.
+- Compared every executable path in `android-app/fifa19_manifest.toml` with `disc-manifest.json` and the extraction paths in `stage.py`: the entrypoint and all three DLL paths match the verified staging layout under repository-root `local/input`. The Android manifest remains separate from the legacy 0.13.1 manifest.
+- Confirmed the SDK CMake implementation wires the entrypoint codegen target as a dependency of the native app target; generated DLL targets are included after codegen emits `dll_targets.cmake`.
+
+This is a static source/API audit only. No local CMake configure, code generation, compiler invocation, APK packaging, device installation or gameplay test has been run. The missing build host/toolchain and locally supplied game files still block those runtime gates.
