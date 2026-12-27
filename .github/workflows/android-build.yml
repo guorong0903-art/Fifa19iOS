@@ -41,7 +41,8 @@ jobs:
       - name: Install Android platform, build tools and NDK
         shell: bash
         run: |
-          yes | sdkmanager --licenses >/dev/null
+          # sdkmanager can close stdin after accepting all licenses; tolerate yes(1)'s expected SIGPIPE.
+          yes | sdkmanager --licenses >/dev/null || true
           sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;36.0.0" "ndk;latest"
           NDK_DIR="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           if [ -z "$NDK_DIR" ]; then
