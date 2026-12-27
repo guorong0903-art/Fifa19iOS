@@ -102,6 +102,20 @@ jobs:
             echo "All manifest input files are present. Code generation and APK build can be enabled in a subsequent workflow step."
           fi
 
+      - name: Build FIFA 19 Android APK
+        if: steps.game-data.outputs.available == 'true'
+        run: |
+          cmake --build build/fifa19-android --config Debug --target fifa19_android --parallel 2
+
+      - name: Upload debug APK
+        if: steps.game-data.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fifa19-android-arm64-debug-apk
+          path: build/fifa19-android/fifa19_android/Debug/fifa19_android.apk
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Save configuration diagnostics
         if: always()
         uses: actions/upload-artifact@v4
