@@ -68,3 +68,12 @@ A source-to-source audit was completed against the tagged ReXGlue SDK v0.16.0 im
 - Confirmed the SDK CMake implementation wires the entrypoint codegen target as a dependency of the native app target; generated DLL targets are included after codegen emits `dll_targets.cmake`.
 
 This is a static source/API audit only. No local CMake configure, code generation, compiler invocation, APK packaging, device installation or gameplay test has been run. The missing build host/toolchain and locally supplied game files still block those runtime gates.
+
+## Cloud build pipeline added (2026-12-28)
+
+- Added `.github/workflows/android-build.yml` on the Android branch. It runs on pushes affecting `android-app/**` or the workflow itself, and can also be started manually from GitHub Actions.
+- The workflow provisions Java 17, Android SDK API 34/build-tools and the latest installed NDK, checks out the pinned ReXGlue v0.16.0 source with submodules, builds/installs the SDK using its `android-arm64` preset, and configures the FIFA Android app against that installed SDK.
+- The workflow checks for the four local game inputs expected by the manifest. It never downloads or commits game binaries/assets. If those inputs are absent, the pipeline is designed to stop at the configure/diagnostic stage rather than pretend an APK was built.
+- CMake diagnostics are uploaded as a short-lived GitHub Actions artifact (7-day retention).
+
+**Important validation boundary:** the workflow file has been committed, but its first hosted run has not yet been observed. No successful SDK build, app configure, APK, device install, match or Career Mode result is claimed at this point.
