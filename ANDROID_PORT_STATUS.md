@@ -2,54 +2,53 @@
 
 ## Goal
 
-Build a native Android ARM64 application for the FIFA 19 Legacy Edition recompilation. This is not cloud streaming and not an Android wrapper around the iOS binary. The target is `arm64-v8a`, Vulkan rendering, on-device input/audio, and locally supplied game data.
+Build a native Android ARM64 application for the FIFA 19 Legacy Edition recompilation. This is not cloud streaming and not an Android wrapper around the iOS binary. Target ABI: `arm64-v8a`; graphics: Vulkan; input/audio: native Android/SDL; game data: supplied locally by the user.
 
-## Verified upstream facts (2026-12-28)
+## Verified project state (2026-12-28)
 
 - The existing project is an iOS/macOS port based on ReXGlue 0.13.1 and a custom XeniOS/Metal driver.
-- The current iOS host is Objective-C++/UIKit and links iOS-specific RemoteIO audio and Metal presentation code. Those files cannot be reused as an Android application shell.
-- The existing iOS runtime build instructions target iOS and include iOS-only patches. They are not an Android toolchain configuration.
-- ReXGlue upstream added native Android ARM64 support in v0.16.0. Its documented target is Android API 34+, ABI `arm64-v8a`, Vulkan, NDK Clang 20+, JDK 17+, and the Android SDK. The SDK provides `rexglue_add_android_apk`.
-- The repository's current game manifest pins SDK version 0.13.1. ReXGlue 0.16.0 has breaking changes and requires rebuilding generated programs, modules, and graphics drivers against the new SDK. Therefore the existing generated-code/build integration must be migrated and revalidated; changing only CMake flags is not sufficient.
-- The current repository has no Android app shell, Android CMake target, Android audio/input integration, Vulkan driver integration, or Android CI workflow.
+- The iOS host uses Objective-C++/UIKit and iOS RemoteIO audio. Its app shell and Metal driver cannot simply be relinked into an Android APK.
+- The existing game manifest pins ReXGlue 0.13.1.
+- Upstream ReXGlue v0.16.0 added Android ARM64 support for API 34+, Vulkan, and an `android-arm64` CMake preset, plus `rexglue_add_android_apk`. v0.16.1 is the latest stable release checked for this plan; it fixes additional codegen/runtime issues and has no breaking changes relative to v0.16.0. The 0.16.0 migration from older releases is breaking.
+- Therefore the next SDK baseline should be v0.16.1, but the project's manifest, codegen outputs, runtime integration, and all modules must be migrated and rebuilt together. Merely changing a CMake platform flag is not sufficient.
+- The current repository contains no Android app host, Android-specific audio/input integration, or Android build workflow.
 
-## Implementation stages
+## Implementation plan
 
-### A. SDK/API migration (blocking prerequisite)
-1. Pin a specific ReXGlue release with Android support (initial target: v0.16.0; evaluate newer stable releases before final pin).
-2. Read its migration notes and update the project manifest/codegen templates as required.
-3. Regenerate the main executable and all three game modules from the user's legally obtained, hash-verified disc revision.
-4. Rebuild every module and renderer against the same SDK revision.
-5. Record compiler and runtime compatibility issues; do not silently mix 0.13.1 and 0.16.x artifacts.
+### A. SDK migration
+1. Pin ReXGlue v0.16.1 and initialize its complete submodule set.
+2. Apply the documented 0.13.1-to-0.16.x migration, update the project manifest and codegen template.
+3. Regenerate the entry executable and all three game modules from the user's legally obtained, hash-verified game data.
+4. Rebuild every module and runtime component against the same SDK. Never mix 0.13.1 and 0.16.x binaries.
 
-### B. Android host application
-1. Add a native Android SDL3 entry point and APK packaging target using `rexglue_add_android_apk`.
+### B. Android host
+1. Add an Android SDL3 entry point and APK packaging through `rexglue_add_android_apk`.
 2. Replace UIKit lifecycle/window handling with Android/SDL lifecycle and native surface handling.
-3. Replace RemoteIO with the SDK-supported Android audio path.
-4. Map touch controls to the existing Xbox controller abstraction; preserve landscape orientation and configurable overlay layout.
-5. Implement Android document/file-picker integration. Treat content URIs as first-class paths; do not assume an ISO can be opened through a raw filesystem path.
+3. Use the SDK's Android audio integration; remove the iOS RemoteIO dependency from the Android target.
+4. Map the existing Xbox controller abstraction to touch controls and physical controllers; enforce landscape orientation.
+5. Use Android's system document picker and preserve content-URI support for game data access.
 
-### C. Graphics
-1. Use the upstream ReXGlue Vulkan/Xenos GPU path first; do not attempt to port the custom iOS Metal driver to Android.
-2. Build the Vulkan driver and shader/pipeline cache against the exact selected SDK.
-3. Validate surface recreation, swapchain resize, shader compilation, render-target resolves, texture formats, and GPU synchronization on physical ARM64 devices.
-4. Add GPU/thermal/performance telemetry and graceful fallback for memory pressure.
+### C. Vulkan graphics
+1. Start with the upstream ReXGlue Vulkan/Xenos GPU driver; do not port the custom Metal driver as the first approach.
+2. Build the Vulkan driver and shader/pipeline cache against v0.16.1.
+3. Test swapchain/surface recreation, shader compilation, render-target resolves, texture formats, synchronization and device loss on physical ARM64 hardware.
+4. Add GPU, memory and thermal telemetry.
 
 ### D. Acceptance gates
-- [ ] Android ARM64 APK configures and packages successfully.
+- [ ] Android ARM64 APK configures and packages.
 - [ ] APK installs and launches on a physical Android 14+ device.
-- [ ] Game data picker imports/opens the verified user-owned game data.
-- [ ] Main menu is interactive; audio and touch controls work.
-- [ ] Pre-match 3D scene renders without missing major effects.
+- [ ] System picker can open the verified, user-owned game data.
+- [ ] Main menu, sound and touch/controller input work.
+- [ ] Pre-match 3D scene renders correctly.
 - [ ] A complete exhibition match can be started and finished.
-- [ ] Career mode can be entered, saved, closed, and resumed.
-- [ ] No critical crash during a 30-minute thermal/performance test.
-- [ ] Test device, Android version, build SHA, logs, frame-time and memory results are recorded.
+- [ ] Career mode can be entered, saved, closed and resumed.
+- [ ] 30-minute stability/thermal test passes without a critical crash.
+- [ ] Device, OS, build SHA, logs, frame time and memory results are recorded.
 
 ## Current status
 
-**Architecture/research only. No Android APK has been built or tested yet.** The iOS branch remains unchanged. The next code milestone is the ReXGlue 0.16.x migration and a minimal Android host target; it is not yet honest to label this project playable on Android.
+**Research and architecture documentation only. No Android APK has been built or tested.** The iOS source and default branch remain unchanged. The next engineering milestone is the v0.16.1 SDK migration followed by a minimal Android host build.
 
 ## Legal/data boundary
 
-This repository must not contain FIFA executable code, game assets, disc images, or generated proprietary game code. The build expects the user to supply their own legally obtained compatible game data locally. Only project source, build recipes, and test documentation belong in this repository.
+Do not commit FIFA executable code, game assets, disc images, or generated proprietary game code. The build expects the user to supply compatible game data locally. This repository should contain only project source, build recipes, and test documentation.
