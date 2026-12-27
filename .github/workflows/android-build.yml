@@ -1,0 +1,117 @@
+name: Android ARM64 build validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - android-arm64-vulkan
+    paths:
+      - "android-app/**"
+      - ".github/workflows/android-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-configure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out FIFA 19 project
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          submodules: recursive
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform, build tools and NDK
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;36.0.0" "ndk;latest"
+          NDK_DIR="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          if [ -z "$NDK_DIR" ]; then
+            echo "Android NDK installation was not found." >&2
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "Using NDK: $NDK_DIR"
+          "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++" --version
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-20 lld-20 cmake ninja-build git curl unzip zip python3-venv
+          cmake --version
+          ninja --version
+
+      - name: Check out pinned ReXGlue SDK
+        run: |
+          git clone --depth 1 --branch v0.16.0 --recurse-submodules https://github.com/rexglue/rexglue-sdk.git external/rexglue-sdk
+          git -C external/rexglue-sdk describe --tags --exact-match
+
+      - name: Build and install ReXGlue for Android ARM64
+        working-directory: external/rexglue-sdk
+        env:
+          CC: clang-20
+          CXX: clang++-20
+        run: |
+          cmake --preset android-arm64 -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DREXGLUE_BUILD_TESTS=OFF
+          cmake --build out/build/android-arm64 --config Debug --target install --parallel 2
+
+      - name: Configure FIFA 19 Android app
+        shell: bash
+        run: |
+          cmake -S android-app -B build/fifa19-android -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-34 \
+            -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/external/rexglue-sdk/out/install/android-arm64" \
+            -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Check for user-provided game data
+        id: game-data
+        shell: bash
+        run: |
+          missing=0
+          for file in \
+            local/input/default.xex \
+            local/input/cardsdllzf.xex.dll \
+            local/input/dlc/dlc_powdll/dlc/powdll/powdllzf.xex.dll \
+            local/input/dlc/dlc_footballcompeng/dlc/footballcompeng/footballcompengzf.xex.dll; do
+            if [ ! -f "$file" ]; then
+              echo "Missing local game input: $file"
+              missing=1
+            fi
+          done
+          if [ "$missing" -eq 1 ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::CMake configuration passed, but APK/code generation is blocked because the user's legally obtained FIFA 19 files are not present. No game data is downloaded or committed."
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "All manifest input files are present. Code generation and APK build can be enabled in a subsequent workflow step."
+          fi
+
+      - name: Save configuration diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64-configure-diagnostics
+          path: |
+            build/fifa19-android/CMakeCache.txt
+            build/fifa19-android/CMakeFiles/CMakeConfigureLog.yaml
+            external/rexglue-sdk/out/build/android-arm64/CMakeCache.txt
+          if-no-files-found: warn
+          retention-days: 7
